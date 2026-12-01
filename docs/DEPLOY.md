@@ -82,8 +82,9 @@ cd /opt/eap && git checkout v1.1.0   # the pilot release - a frozen build; main 
 mkdir -p demo-docs/engg demo-docs/mba demo-docs/bba
 ```
 
-The pilot runs **v1.1.0** and nothing else. `main` keeps moving - the Arabic work (EAP-L5
-onwards) lands there during the pilot - and must never be deployed to this box mid-flight.
+The pilot runs **v1.1.0** and nothing else. `main` keeps moving - the evaluation and
+retrieval work (M6 onwards, Sprint 7) lands there during the pilot - and must never be
+deployed to this box mid-flight.
 A fix the pilot needs is a new tag, `v1.1.1`, cut on purpose: see "Ship a fix" under
 Day-to-day. `git pull` has no place on the pilot box.
 

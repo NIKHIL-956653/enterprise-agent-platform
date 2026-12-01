@@ -4,7 +4,8 @@ Every commit references a ticket id. Tickets are closed by a merged PR, not by b
 
 Status: `✅ done` · `🔨 in progress` · `⬜ todo` · `⏸️ deferred` · `➡️ superseded`
 
-Last updated: 2026-11-04, security audit recorded (EAP-67→74).
+Last updated: 2026-12-01, bilingual build stopped (ADR-005); M6→M10 re-pointed at
+evaluation, retrieval, agent quality, production and cost.
 
 ---
 
@@ -156,8 +157,8 @@ forward, UI moved back to Sprint 5.
 | EAP-45 | Provider backoff, circuit breaker, bounded per-tenant concurrency | ✅ |
 | EAP-47 | Per-tenant provider keys via secrets manager (unblocks EAP-26) | ✅ |
 | EAP-50 | Anthropic as a second provider behind the LLM Protocol (added mid-sprint) | ✅ |
-| EAP-48 | Hybrid retrieval — BM25 alongside vectors, merged by RRF | ⏸️ |
-| EAP-49 | Eval harness — context precision and faithfulness on a fixed set (→ M8, EAP-L16→L21) | ➡️ |
+| EAP-48 | Hybrid retrieval — BM25 alongside vectors, merged by RRF (→ M7, Sprint 8) | ➡️ |
+| EAP-49 | Eval harness — context precision and faithfulness on a fixed set (→ M6, Sprint 7) | ➡️ |
 
 ### How it closed (2026-10-22)
 Everything above except EAP-48/49 is merged (PRs #22–#29). EAP-42 was written
@@ -205,19 +206,31 @@ updated in those PRs, which is why EAP-51→53 still read 🔨/⬜ after they sh
 corrected 2026-10-27. v1.0.0 was tagged on the PR #33 merge (`89f8246`).
 
 ### Numbering
-Resolved differently from the note that stood here: the bilingual work (M6–M10) gets its
-own series, EAP-L1→L29, instead of EAP-60+, so v2 reads as one sequence (see Sprint 6).
+The EAP-L series was created for the bilingual v2 so it would read as one sequence. That
+build stopped at L4 (ADR-005), so the series is closed and never reused: ids run L1→L4 and
+nothing else is an L. Everything since continues the single numeric series, which stands at
+EAP-94. The milestone letters M6→M10 were reassigned at the same time; see Sprint 7 onward.
 
 ---
 
-## Sprint 6 — M6 i18n foundation 🔨
+## Sprint 6 — i18n foundation ✅ closed at L4 (2026-12-01)
 
-First milestone of the bilingual English + Arabic build that ends at v2.0.0. M6 ships no
-user-facing feature. It makes language a stored, first-class field on tenants, users, runs
-and chunks, so M7's concierge has something to stand on. The rule for all of v2: i18n is
-data, not branches - no `if lang == "ar"` in business logic.
+Opened as the first milestone of a bilingual English + Arabic build ending at v2.0.0. That
+build was stopped after L4; **ADR-005** records why and what was weighed. The sprint keeps
+its chronological number but no longer carries a milestone letter — the v2 milestone track
+it belonged to no longer exists, and what it produced shipped in `v1.1.0`, a v1 release.
 
-Ids: v2 has its own series - M6 EAP-L1→L6 · M7 L7→L15 · M8 L16→L21 · M9 L22→L25 · M10 L26→L29.
+What shipped is real and stays on main: language is a stored, first-class field on tenants,
+users, runs and chunks, with locale-correct AED and Asia/Dubai formatting and a tested
+script detector. 505 lines of source, 1,013 lines of tests, migrations `0011` and `0015`.
+The rule it was built to — i18n is data, not branches, no `if lang == "ar"` in business
+logic — held, which is why none of it needs unpicking.
+
+L5 and L6 are dropped, not deferred: both existed to serve M7, which is cancelled.
+
+| ID | Title | Status |
+|---|---|---|
+| EAP-75 | Close the bilingual build — ADR-005, backlog re-point, tag `v1.1.0` | 🔨 |
 
 | ID | Title | Status |
 |---|---|---|
@@ -225,13 +238,19 @@ Ids: v2 has its own series - M6 EAP-L1→L6 · M7 L7→L15 · M8 L16→L21 · M9
 | EAP-L2 | Migration `0011` — language on tenants, users, agent_runs, document_chunks + CHECK constraints | ✅ |
 | EAP-L3 | Locale formatting — digits per tenant, AED both languages, Asia/Dubai datetimes, bidi isolates | ✅ |
 | EAP-L4 | Runner records `language` on every run; `GET /v1/runs?language=` | ✅ |
-| EAP-L5 | Arabic-aware chunking — ؟ and ؛ end sentences, ، does not; per-chunk language tag | ⬜ |
-| EAP-L6 | ADR-005 "i18n as data, not branches" + catalogue `{en,ar}.yaml` with a key-parity test | ⬜ |
+| EAP-L5 | Arabic-aware chunking — ؟ and ؛ end sentences, ، does not; per-chunk language tag | 🚫 dropped |
+| EAP-L6 | ADR-005 "i18n as data, not branches" + catalogue `{en,ar}.yaml` with a key-parity test | 🚫 dropped |
+
+EAP-L5 dropped: an Arabic sentence splitter with no Arabic corpus to split. The chunker's
+quality is now measured by the harness instead (EAP-81, M7).
+EAP-L6 dropped: the catalogue's only reader was M7's concierge. ADR-005 was written anyway,
+on the reversal rather than on "i18n as data" — the decision worth recording changed.
 
 EAP-L1 landed with three tunable thresholds, each pinned by a test: Arabic wins at a 20%
 share of letters (so a Latin building name inside an Arabic question stays Arabic), needs at
 least 2 Arabic letters (so one stray character can't flip a message), and a result is
-`confident` only from 4 letters up - the bar EAP-L14's hysteresis will consume.
+`confident` only from 4 letters up - a bar L14's hysteresis was to have consumed, which now
+has no consumer; `confident` is still what makes a run fall back to the tenant default.
 
 EAP-L2 landed with five named CHECKs written by hand in `0011`, and building it surfaced a v1
 bug: SQLAlchemy 2.x `Enum(native_enum=False)` creates no CHECK unless `create_constraint=True`,
@@ -245,7 +264,8 @@ weekday, AM/PM marker and separator was checked against it - but the patterns ar
 listings read ("AED 2,500,000", "2,500,000 درهم"), and no formatter emits hidden direction
 marks: `isolate()` is the only source of those. The digit system is a per-call argument -
 Western by default, which is CLDR's own default for ar-AE, Arabic-Indic as an opt-in - and the
-per-tenant column arrives with its first consumer, EAP-L12. Money is `int` or `Decimal` only,
+per-tenant column was to arrive with its first consumer, L12, so it never shipped: the
+argument defaults Western and nothing stores a preference. Money is `int` or `Decimal` only,
 and fils are never rounded away. `tzdata` is now a declared dependency: Windows has no time
 zone database of its own, and the venv only had it by accident (via optional extras).
 
@@ -532,14 +552,96 @@ the pilot's.
 
 ---
 
+## Sprint 7 — M6 Evaluation ⬜
+
+Nothing in this repository can currently answer "is the RAG any good?" with a number. Every
+retrieval or prompt change since EAP-20 has been judged by reading a few answers. M6 fixes
+that first, because M7 and M8 are both "make it better" and neither is worth starting
+before "better" is measurable.
+
+The harness is the gate, not a report: once a baseline exists, a change that lowers it
+fails CI.
+
+| ID | Title | Status |
+|---|---|---|
+| EAP-76 | Golden set — 50 Q/A pairs over the demo corpus, versioned in-repo, provenance per item | ⬜ |
+| EAP-49 | Eval harness — context precision and recall, faithfulness, run against the golden set | ⬜ |
+| EAP-77 | Answer relevance + citation correctness (does the cited chunk support the claim) | ⬜ |
+| EAP-78 | `make eval` and a JSON report artefact; baseline numbers recorded here | ⬜ |
+| EAP-79 | CI gate — eval runs on PRs touching retrieval or agents, fails on regression past a threshold | ⬜ |
+
+Open before EAP-79 is committed: who owns the threshold number, and whether a failing eval
+blocks a merge or only annotates it. Recorded in Sprint 4's "Open before these are
+committed" note since 2026-10-22 and still unanswered.
+
+---
+
+## Sprint 8 — M7 Retrieval quality ⬜
+
+Retrieval today is a single pgvector cosine search, top_k 5, similarity floor 0.35, with no
+index (EAP-58) and no reranking. Every ticket here is measured against M6's harness, so the
+milestone produces before-and-after numbers rather than assertions.
+
+| ID | Title | Status |
+|---|---|---|
+| EAP-58 | pgvector index — HNSW, with recall measured against exact search, not assumed | ⬜ |
+| EAP-48 | Hybrid retrieval — BM25 alongside vectors, merged by RRF | ⬜ |
+| EAP-80 | Cross-encoder reranking of the candidate set | ⬜ |
+| EAP-81 | Chunking strategy sweep — size, overlap, boundary rules, chosen on the harness | ⬜ |
+| EAP-82 | Query rewriting and expansion before retrieval | ⬜ |
+
+---
+
+## Sprint 9 — M8 Agent quality ⬜
+
+The agents are evaluated end to end or not at all. This milestone measures the parts: did
+it call the right tool, did it refuse when it should have, is the judge trustworthy.
+
+| ID | Title | Status |
+|---|---|---|
+| EAP-83 | Structured outputs — schema-validated agent responses, invalid output is a failure not a retry | ⬜ |
+| EAP-84 | Tool-use evals — right tool, right arguments, measured per agent | ⬜ |
+| EAP-85 | Refusal and failure rates — the refusal path measured rather than assumed correct | ⬜ |
+| EAP-86 | LLM-as-judge with human-calibrated agreement on a sample, and the agreement number published | ⬜ |
+
+---
+
+## Sprint 10 — M9 Run it ⬜
+
+`docs/DEPLOY.md` exists and has never been followed on anything but a scratch VPS. Nothing
+is running, nobody has used it, and no telemetry exists. This is the milestone that changes
+what the project *is* rather than what it contains.
+
+| ID | Title | Status |
+|---|---|---|
+| EAP-87 | Deploy `v1.1.0` from the runbook to a real environment and record every step that was wrong | ⬜ |
+| EAP-60 | Branch protection requires the CI check (already recorded as a known limit) | ⬜ |
+| EAP-88 | Usage telemetry — runs, tenants, latency, token spend, errors, per tenant | ⬜ |
+| EAP-89 | Onboard the first real tenant; write down what broke | ⬜ |
+
+---
+
+## Sprint 11 — M10 Cost and latency ⬜
+
+| ID | Title | Status |
+|---|---|---|
+| EAP-90 | Per-request token accounting surfaced in the API and the UI | ⬜ |
+| EAP-91 | Prompt and response caching, with the hit rate measured | ⬜ |
+| EAP-92 | p50/p95 latency per agent and per tenant | ⬜ |
+| EAP-93 | Model routing — cheaper model for simple runs, quality held on the M6 harness | ⬜ |
+
+---
+
 ## Known limits — recorded, not scheduled
 
-Four things that are true of the platform today and should be read as known rather than
-missed. None is demo-blocking; two are security-relevant. Recorded 2026-11-01.
+Five things that are true of the platform today and should be read as known rather than
+missed. None is demo-blocking; two are security-relevant. Recorded 2026-11-01; EAP-94 added
+2026-12-01.
 
 | ID | Title | Why it waits |
 |---|---|---|
-| EAP-58 | Vector retrieval has no index — and adding HNSW needs a decision first | No tenant is near ADR-003's trigger (p95 > 200 ms or 100k chunks) |
+| EAP-58 | Vector retrieval has no index — and adding HNSW needs a decision first | Scheduled into M7 (Sprint 8), where the harness can measure the recall it costs |
+| EAP-94 | `tenants.status`, `users.role`, `agent_runs.status` have no database CHECK | Validated in Python only, so raw SQL can write any string; a v1.1.x fix, surfaced by EAP-L2 |
 | EAP-59 | Per-tenant provider keys are plaintext at rest in the only secret backend | Dev/demo backend by design; a KMS or Vault backend is a milestone, not a ticket |
 | EAP-60 | Branch protection on `main` does not require the CI check to pass | Repo setting, no code; red PRs #25–#35 merged because of it |
 | EAP-61 | `POST /v1/documents` is an existence oracle for restricted `external_id`s | ✅ closed by ADR-006 + migration `0012` |
@@ -745,4 +847,10 @@ exchanges it for the access token, and a second step on the Login screen.
   EAP-37/38/61, the i18n foundation EAP-L1-L4, the pilot features EAP-62-66 and the security
   audit fixes EAP-67, 69, 70 and 71. The pilot runs this tag and nothing else; a fix during
   the pilot is tagged `v1.1.1` deliberately (docs/DEPLOY.md, "Ship a fix"), never deployed
-  from main, so the pilot cannot inherit EAP-L5 onwards mid-flight.
+  from main, so the pilot cannot inherit EAP-L5 onwards mid-flight. Described here since
+  2026-11-04 but **not tagged until 2026-12-01** — the same drift that affected v1.0.0.
+  The "cannot inherit EAP-L5 onwards" clause is now moot: EAP-L5 and L6 are dropped
+  (ADR-005) and the EAP-L series ends at L4.
+
+There is no v2.0.0. The bilingual build that would have produced it stopped at EAP-L4; the
+next releases continue the v1 line.
