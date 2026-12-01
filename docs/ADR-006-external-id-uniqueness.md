@@ -2,7 +2,8 @@
 
 **Status:** accepted · **Date:** 2026-11-01 · **Ticket:** EAP-61 · **Migration:** `0012`
 
-(ADR-005 is reserved for "i18n as data, not branches", EAP-L6.)
+(ADR-005 was reserved for "i18n as data, not branches", EAP-L6. That ticket was dropped;
+ADR-005 now records the decision to stop the bilingual build.)
 
 ## Context
 
