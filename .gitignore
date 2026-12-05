@@ -29,3 +29,10 @@ credentials.txt
 
 # Redis writes its snapshot into the cwd when started from here; never commit it.
 dump.rdb
+
+# Full OpenStax downloads (60-260 MB each) sit beside the trimmed extracts that
+# scripts/trim_corpus.py produces. Only the trimmed *-ch*.pdf files are committed;
+# see tests/corpus/NOTICE.md for the books and their licence.
+tests/corpus/*/engg.pdf
+tests/corpus/*/mba.pdf
+tests/corpus/*/bba.pdf
