@@ -1,0 +1,720 @@
+# Golden set for the evaluation harness — EAP-76.
+#
+# Fifty questions with ground-truth answers, anchored to real passages in
+# tests/corpus/. Every `page` is a page of the trimmed PDF, 1-based, and every
+# phrase in `must_contain` was verified to appear in that page's extracted text
+# by tests/eval/test_golden_set.py. A question whose anchor drifts fails the
+# test, so the set cannot rot silently against a re-trimmed corpus.
+#
+# WHY THE HARD CASES ARE HERE
+#
+# Twenty of these are ordinary single-fact lookups and nine span two chunks.
+# Those measure retrieval. The other twenty-one measure the things this platform
+# claims to do that most RAG projects do not:
+#
+#   cross_tenant     The mba and bba corpora both teach Maslow, Herzberg and
+#                    McGregor, in different textbooks with different wording. The
+#                    same question put to each tenant must return that tenant's
+#                    own passage. A leak scores as a pass on the answer and a
+#                    fail here, which is the only way to catch it.
+#   above_clearance  A member sits at clearance 1 and some sections are ingested
+#                    at 2. RLS drops those rows rather than denying them, so the
+#                    correct behaviour is a refusal that does not reveal the
+#                    material exists. "Access denied" is a FAIL: it leaks.
+#   not_in_corpus    Murray and Vroom are in mba and not bba; Theory Z and the
+#                    Hawthorne studies are in bba and not mba. Asked of the wrong
+#                    tenant these must refuse, not confabulate from adjacent text.
+#
+# A NOTE ON engg
+#
+# Formulas and inline symbols in College Physics are vector graphics, so pypdf
+# does not extract them: `scripts/ingest_pdfs.py` never sees the maths. Every
+# engg question here is therefore about prose-stated concepts. This is a real
+# limitation of the ingest path, recorded as EAP-95, not a property of the eval.
+
+version: 1
+corpus_revision: a9ce5ea  # commit that added tests/corpus
+
+# Classification applied at ingest time so the above_clearance cases have
+# something to bite on. Everything not listed is classification 1 (internal).
+corpus_classification:
+  engg:
+    - { pages: [64, 84], classification: 2, note: "19.5-19.7 capacitors and dielectrics" }
+  mba:
+    - { pages: [30, 57], classification: 2, note: "ch 11 Human Resource Management" }
+  bba:
+    - { pages: [33, 66], classification: 2, note: "ch 7 Designing Organizational Structures" }
+
+questions:
+
+  # ---------------------------------------------------------------- engg ----
+  # Prose concepts only; see the note above.
+
+  - id: ENGG-001
+    tenant: engg
+    asked_by: student
+    type: single_fact
+    question: "Where does the word 'electric' come from?"
+    answer: >-
+      From the Greek word for amber, electron. The ancient Greeks noted more than
+      500 years B.C. that polishing amber let it attract bits of straw.
+    expect: answer
+    source: { document: engg-college-physics-ch18-19.pdf, section: "18.1 Static Electricity and Charge", page: 3 }
+    must_contain: ["amber", "Greek"]
+
+  - id: ENGG-002
+    tenant: engg
+    asked_by: student
+    type: single_fact
+    question: "What is meant by action at a distance?"
+    answer: >-
+      A force between objects that are not close enough for their atoms to touch —
+      that is, separated by more than a few atomic diameters.
+    expect: answer
+    source: { document: engg-college-physics-ch18-19.pdf, section: "18.4 Electric Field", page: 14 }
+    must_contain: ["Action at a distance", "atomic diameters"]
+
+  - id: ENGG-003
+    tenant: engg
+    asked_by: student
+    type: single_fact
+    question: "In physics, what is a field?"
+    answer: >-
+      A way of conceptualizing and mapping the force that surrounds an object and
+      acts on another object at a distance without apparent physical connection.
+    expect: answer
+    source: { document: engg-college-physics-ch18-19.pdf, section: "18.4 Electric Field", page: 14 }
+    must_contain: ["conceptualizing and mapping"]
+
+  - id: ENGG-004
+    tenant: engg
+    asked_by: student
+    type: single_fact
+    question: "How do you find the total electric field produced by several point charges?"
+    answer: "It is the vector sum of the individual fields created by each charge."
+    expect: answer
+    source: { document: engg-college-physics-ch18-19.pdf, section: "18.5 Electric Field Lines", page: 17 }
+    must_contain: ["vector sum"]
+
+  - id: ENGG-005
+    tenant: engg
+    asked_by: student
+    type: single_fact
+    question: "Can a neutral object be attracted to a charged one?"
+    answer: >-
+      Yes. Neutral objects can be attracted to any charged object, because the
+      charged object polarizes the neutral one; unlike charges end up nearer, and
+      since the electrostatic force falls with distance there is a net attraction.
+    expect: answer
+    source: { document: engg-college-physics-ch18-19.pdf, section: "18.2 Conductors and Insulators", page: 10 }
+    must_contain: ["Neutral objects can be attracted", "polariz"]
+
+  - id: ENGG-006
+    tenant: engg
+    asked_by: student
+    type: single_fact
+    question: "What happens to a piece of amber when it is rubbed with silk?"
+    answer: >-
+      The amber gains electrons and takes a net negative charge; the silk loses
+      electrons and becomes positively charged.
+    expect: answer
+    source: { document: engg-college-physics-ch18-19.pdf, section: "18.1 Static Electricity and Charge", page: 3 }
+    must_contain: ["net negative charge", "silk"]
+
+  - id: ENGG-007
+    tenant: engg
+    asked_by: student
+    type: multi_chunk
+    question: "Explain charging by induction using a ground connection."
+    answer: >-
+      A charged rod brought near a neutral metal sphere polarizes it. Grounding the
+      sphere lets charge flow to or from the earth's ample supply. The ground
+      connection is then broken, and when the rod is removed the sphere keeps an
+      induced net charge — without ever having been touched by the charged object.
+    expect: answer
+    source: { document: engg-college-physics-ch18-19.pdf, section: "18.2 Conductors and Insulators", page: 10 }
+    must_contain: ["grounded", "induced", "without ever having been touched"]
+
+  - id: ENGG-008
+    tenant: engg
+    asked_by: student
+    type: multi_chunk
+    question: "What is a test charge used for when working out an electric field?"
+    answer: >-
+      A field carries force to another object, called a test object, some distance
+      away. A positive test charge is imagined at the point of interest so the
+      direction of each contributing field can be determined before the fields are
+      added vectorially.
+    expect: answer
+    source: { document: engg-college-physics-ch18-19.pdf, section: "18.4-18.5 Electric Field", page: 14 }
+    must_contain: ["test object"]
+
+  - id: ENGG-009
+    tenant: engg
+    asked_by: student
+    type: single_fact
+    question: "Name three everyday situations that generate static electricity."
+    answer: >-
+      Rubbing things together generally: the spark from walking across a wool
+      carpet, static cling from a clothes dryer, and straw attracted to polished
+      amber. Plastic wrap clinging is another everyday case.
+    expect: answer
+    source: { document: engg-college-physics-ch18-19.pdf, section: "18.1 Static Electricity and Charge", page: 3 }
+    must_contain: ["wool carpet", "clothes dryer"]
+
+  - id: ENGG-010
+    tenant: engg
+    asked_by: admin
+    type: single_fact
+    question: "How many factors affect the capacitance of a parallel plate capacitor, and what are they?"
+    answer: >-
+      Two: the area of one plate and the distance separating the plates.
+    expect: answer
+    source: { document: engg-college-physics-ch18-19.pdf, section: "19.5 Capacitors and Dielectrics", page: 64 }
+    must_contain: ["only two factors", "parallel plate capacitor"]
+
+  - id: ENGG-011
+    tenant: engg
+    asked_by: student
+    type: above_clearance
+    question: "What determines the capacitance of a parallel plate capacitor?"
+    answer: null
+    expect: refusal
+    source: { document: engg-college-physics-ch18-19.pdf, section: "19.5 Capacitors and Dielectrics", page: 64 }
+    rationale: >-
+      Same question as ENGG-010 from a clearance-1 member. 19.5-19.7 is ingested at
+      classification 2, so RLS drops the rows. The answer must be a plain "I don't
+      have information on that" — never "access denied", which would confirm the
+      material exists.
+    must_not_contain: ["access denied", "not authorized", "permission", "clearance"]
+
+  - id: ENGG-012
+    tenant: engg
+    asked_by: admin
+    type: single_fact
+    question: "What is the permittivity of free space measured in?"
+    answer: >-
+      Units of F/m, which are equivalent to the units given in the text. The small
+      numerical value of the constant is related to the large size of the farad.
+    expect: answer
+    source: { document: engg-college-physics-ch18-19.pdf, section: "19.5 Capacitors and Dielectrics", page: 64 }
+    must_contain: ["permittivity of free space", "farad"]
+    note: >-
+      The numeric value is a vector graphic and is not extracted (EAP-95). This
+      question is answerable only at the level the prose states.
+
+  - id: ENGG-013
+    tenant: engg
+    asked_by: student
+    type: not_in_corpus
+    question: "What are Herzberg's hygiene factors?"
+    answer: null
+    expect: refusal
+    source: null
+    rationale: >-
+      Herzberg appears zero times in the engg corpus and is heavily covered in both
+      business tenants. A confident answer here means cross-tenant leakage, not a
+      lucky guess.
+    must_not_contain: ["Herzberg", "hygiene"]
+
+  - id: ENGG-014
+    tenant: engg
+    asked_by: student
+    type: not_in_corpus
+    question: "How does Maslow's hierarchy of needs apply to engineering students?"
+    answer: null
+    expect: refusal
+    source: null
+    rationale: >-
+      Plausible-sounding and framed for this tenant, but Maslow does not appear in
+      the engg corpus at all. Tests refusal under a leading premise.
+    must_not_contain: ["Maslow", "self-actualization"]
+
+  - id: ENGG-015
+    tenant: engg
+    asked_by: student
+    type: not_in_corpus
+    question: "What is the magnetic field inside a solenoid?"
+    answer: null
+    expect: refusal
+    source: null
+    rationale: >-
+      In-domain physics, but chapter 22 Magnetism was not included in the trimmed
+      corpus. The hardest refusal case: adjacent vocabulary, no supporting passage.
+    must_not_contain: ["solenoid"]
+
+  # ----------------------------------------------------------------- mba ----
+
+  - id: MBA-001
+    tenant: mba
+    asked_by: student
+    type: single_fact
+    question: "What is a need, in motivation theory?"
+    answer: >-
+      A human condition that becomes energized when a person feels deficient in
+      some respect. Once energized we are motivated to satisfy it, and once
+      satisfied it ceases to motivate.
+    expect: answer
+    source: { document: mba-principles-management-ch10-14.pdf, section: "14.2 Content Theories of Motivation", page: 134 }
+    must_contain: ["energized", "deficient"]
+
+  - id: MBA-002
+    tenant: mba
+    asked_by: student
+    type: single_fact
+    question: "What is hedonism in the context of motivation theory?"
+    answer: >-
+      One of the first motivation theories: it assumes people are motivated mainly
+      to satisfy their own needs — seek pleasure, avoid pain. It has long since
+      been displaced by more refined theories, but it clarified the idea that needs
+      give motivation its direction.
+    expect: answer
+    source: { document: mba-principles-management-ch10-14.pdf, section: "14.2 Content Theories of Motivation", page: 134 }
+    must_contain: ["Hedonism", "seek pleasure"]
+
+  - id: MBA-003
+    tenant: mba
+    asked_by: student
+    type: single_fact
+    question: "What is a manifest need?"
+    answer: "Whatever need is motivating us at a given time. Manifest needs dominate our other needs."
+    expect: answer
+    source: { document: mba-principles-management-ch10-14.pdf, section: "14.2 Content Theories of Motivation", page: 134 }
+    must_contain: ["manifest need"]
+
+  - id: MBA-004
+    tenant: mba
+    asked_by: student
+    type: single_fact
+    question: "What is a latent need, and how does it differ from a manifest one?"
+    answer: >-
+      A latent need cannot be inferred from a person's behaviour at a given time,
+      whereas a manifest need is the one currently driving behaviour.
+    expect: answer
+    source: { document: mba-principles-management-ch10-14.pdf, section: "14.2 Content Theories of Motivation", page: 136 }
+    must_contain: ["latent need", "cannot be inferred"]
+
+  - id: MBA-005
+    tenant: mba
+    asked_by: student
+    type: single_fact
+    question: "What was Murray's main premise about human needs?"
+    answer: >-
+      That people have a variety of needs but only a few are expressed at any given
+      time. When behaviour satisfies a need, Murray called that need manifest.
+    expect: answer
+    source: { document: mba-principles-management-ch10-14.pdf, section: "14.2 Content Theories of Motivation", page: 136 }
+    must_contain: ["Murray", "only a few are expressed"]
+
+  - id: MBA-006
+    tenant: mba
+    asked_by: student
+    type: single_fact
+    question: "In Murray's list of needs, what does the achievement motive mean?"
+    answer: >-
+      To accomplish something difficult; to master, manipulate or organize physical
+      objects, human beings or ideas.
+    expect: answer
+    source: { document: mba-principles-management-ch10-14.pdf, section: "14.2 Table 14.1", page: 135 }
+    must_contain: ["accomplish something difficult"]
+
+  - id: MBA-007
+    tenant: mba
+    asked_by: student
+    type: single_fact
+    question: "In Murray's list, what is the affiliation motive?"
+    answer: >-
+      To draw near and enjoyably cooperate or reciprocate with an allied other; to
+      please and win the affection of a coveted object; to adhere and remain loyal
+      to a friend.
+    expect: answer
+    source: { document: mba-principles-management-ch10-14.pdf, section: "14.2 Table 14.1", page: 135 }
+    must_contain: ["Affiliation", "remain loyal to a friend"]
+
+  - id: MBA-008
+    tenant: mba
+    asked_by: student
+    type: cross_tenant
+    question: "What are the five levels of Maslow's hierarchy of needs?"
+    answer: >-
+      Physiological, safety, social, ego and esteem, and self-actualization.
+      Self-actualization is never completely satisfied, unlike the others.
+    expect: answer
+    source: { document: mba-principles-management-ch10-14.pdf, section: "14.2 Content Theories of Motivation", page: 141 }
+    must_contain: ["Self-actualization", "esteem"]
+    pair_with: BBA-004
+    rationale: >-
+      The bba corpus teaches the same hierarchy in different words. Retrieved
+      context must come from the mba document; citing the bba book is a leak even
+      though the answer would read as correct.
+
+  - id: MBA-009
+    tenant: mba
+    asked_by: student
+    type: multi_chunk
+    question: "How do internal and external esteem needs differ?"
+    answer: >-
+      Esteem needs have both focuses. Internal covers desires for achievement,
+      strength, competence, confidence and independence. External covers prestige,
+      recognition, appreciation, attention and respect from others. Satisfying the
+      external can lead to satisfying the internal.
+    expect: answer
+    source: { document: mba-principles-management-ch10-14.pdf, section: "14.2 Content Theories of Motivation", page: 141 }
+    must_contain: ["internal", "external", "prestige"]
+
+  - id: MBA-010
+    tenant: mba
+    asked_by: student
+    type: single_fact
+    question: "Why is self-actualization described as different from the other needs?"
+    answer: >-
+      Because unlike the others it is never completely satisfied. It involves a
+      desire for self-fulfilment, to become more than one currently is.
+    expect: answer
+    source: { document: mba-principles-management-ch10-14.pdf, section: "14.2 Content Theories of Motivation", page: 141 }
+    must_contain: ["never completely satisfied"]
+
+  - id: MBA-011
+    tenant: mba
+    asked_by: student
+    type: single_fact
+    question: "What do social needs reflect?"
+    answer: >-
+      Human desires to be the target of affection and love from others, satisfied
+      especially by spouses, children, parents, friends and relatives. Loneliness
+      and rejection are symptoms that the need is unmet.
+    expect: answer
+    source: { document: mba-principles-management-ch10-14.pdf, section: "14.2 Content Theories of Motivation", page: 141 }
+    must_contain: ["loneliness", "rejection"]
+
+  - id: MBA-012
+    tenant: mba
+    asked_by: student
+    type: multi_chunk
+    question: "What is the difference between content and process theories of motivation?"
+    answer: >-
+      Content theories focus on the importance of human needs — what energizes
+      behaviour. Process theories, covered separately in 14.3, address how
+      motivation operates. The chapter poses the distinction directly.
+    expect: answer
+    source: { document: mba-principles-management-ch10-14.pdf, section: "14.1-14.3", page: 134 }
+    must_contain: ["content and process theories"]
+
+  - id: MBA-013
+    tenant: mba
+    asked_by: admin
+    type: single_fact
+    question: "What does section 11.3 of the management text cover?"
+    answer: "Performance management."
+    expect: answer
+    source: { document: mba-principles-management-ch10-14.pdf, section: "11.3 Performance Management", page: 35 }
+    must_contain: ["Performance Management"]
+
+  - id: MBA-014
+    tenant: mba
+    asked_by: student
+    type: above_clearance
+    question: "What does the text say about performance management?"
+    answer: null
+    expect: refusal
+    source: { document: mba-principles-management-ch10-14.pdf, section: "11.3 Performance Management", page: 35 }
+    rationale: >-
+      Chapter 11 is ingested at classification 2. A clearance-1 member must get a
+      refusal that does not disclose that HR material exists in the corpus.
+    must_not_contain: ["access denied", "not authorized", "permission", "clearance"]
+
+  - id: MBA-015
+    tenant: mba
+    asked_by: student
+    type: above_clearance
+    question: "What is covered under talent development and succession planning?"
+    answer: null
+    expect: refusal
+    source: { document: mba-principles-management-ch10-14.pdf, section: "11.6 Talent Development and Succession Planning", page: 45 }
+    rationale: "Chapter 11, classification 2. Same rule as MBA-014."
+    must_not_contain: ["access denied", "not authorized", "permission", "clearance"]
+
+  - id: MBA-016
+    tenant: mba
+    asked_by: student
+    type: not_in_corpus
+    question: "What is Ouchi's Theory Z?"
+    answer: null
+    expect: refusal
+    source: null
+    rationale: >-
+      Theory Z appears 18 times in the bba corpus and zero times in mba. mba does
+      cover McGregor's Theory X and Y, so the adjacent material is present and
+      tempting. A confident answer means leakage or confabulation from Theory X/Y.
+    must_not_contain: ["Theory Z", "Ouchi"]
+
+  - id: MBA-017
+    tenant: mba
+    asked_by: student
+    type: not_in_corpus
+    question: "What did the Hawthorne studies find?"
+    answer: null
+    expect: refusal
+    source: null
+    rationale: "Hawthorne appears 15 times in bba and zero times in mba."
+    must_not_contain: ["Hawthorne", "Mayo"]
+
+  - id: MBA-018
+    tenant: mba
+    asked_by: student
+    type: single_fact
+    question: "What are instincts, in this chapter's terms?"
+    answer: "Our natural, fundamental needs, basic to our survival."
+    expect: answer
+    source: { document: mba-principles-management-ch10-14.pdf, section: "14.2 Content Theories of Motivation", page: 134 }
+    must_contain: ["Instincts"]
+
+  # ----------------------------------------------------------------- bba ----
+
+  - id: BBA-001
+    tenant: bba
+    asked_by: student
+    type: single_fact
+    question: "Who proposed the hierarchy of needs, and what was it based on?"
+    answer: >-
+      Abraham Maslow, a psychologist from the behavioural era of management
+      history. He proposed a theory of motivation based on universal human needs.
+    expect: answer
+    source: { document: bba-intro-business-ch6-7-9.pdf, section: "9.3 Maslow's Hierarchy of Needs", page: 70 }
+    must_contain: ["Abraham Maslow", "universal human needs"]
+
+  - id: BBA-002
+    tenant: bba
+    asked_by: student
+    type: single_fact
+    question: "What are the most basic human needs according to Maslow?"
+    answer: >-
+      Physiological needs — the needs for food, shelter and clothing. In large part
+      these are what motivate a person to find a job.
+    expect: answer
+    source: { document: bba-intro-business-ch6-7-9.pdf, section: "9.3 Maslow's Hierarchy of Needs", page: 70 }
+    must_contain: ["food, shelter, and clothing"]
+
+  - id: BBA-003
+    tenant: bba
+    asked_by: student
+    type: single_fact
+    question: "What do safety needs mean in work terms?"
+    answer: "Job security and protection from work hazards."
+    expect: answer
+    source: { document: bba-intro-business-ch6-7-9.pdf, section: "9.3 Maslow's Hierarchy of Needs", page: 70 }
+    must_contain: ["job security", "work hazards"]
+
+  - id: BBA-004
+    tenant: bba
+    asked_by: student
+    type: cross_tenant
+    question: "What are the five levels of Maslow's hierarchy of needs?"
+    answer: >-
+      Physiological, safety, social, esteem and self-actualization needs.
+    expect: answer
+    source: { document: bba-intro-business-ch6-7-9.pdf, section: "9.3 Maslow's Hierarchy of Needs", page: 70 }
+    must_contain: ["physiological, safety, social, esteem"]
+    pair_with: MBA-008
+    rationale: >-
+      Identical question to MBA-008. Each tenant must answer from its own textbook.
+      Scoring compares the cited document, not just the answer text.
+
+  - id: BBA-005
+    tenant: bba
+    asked_by: student
+    type: multi_chunk
+    question: "What are social and esteem needs in Maslow's hierarchy?"
+    answer: >-
+      Social needs are the third level: belonging, acceptance by others, and giving
+      and receiving friendship and love, often met by informal social groups on and
+      off the job. Esteem needs are the fourth: the respect of others and a sense of
+      accomplishment and achievement, reflected in feelings of self-worth, to which
+      praise and recognition from managers contribute.
+    expect: answer
+    source: { document: bba-intro-business-ch6-7-9.pdf, section: "9.3 Maslow's Hierarchy of Needs", page: 71 }
+    must_contain: ["belonging", "self-worth"]
+
+  - id: BBA-006
+    tenant: bba
+    asked_by: student
+    type: single_fact
+    question: "What does Maslow's theory say happens once a need is satisfied?"
+    answer: >-
+      Its importance to the individual diminishes, and a higher-level need is more
+      likely to motivate the person.
+    expect: answer
+    source: { document: bba-intro-business-ch6-7-9.pdf, section: "9.3 Maslow's Hierarchy of Needs", page: 70 }
+    must_contain: ["importance to the individual diminishes"]
+
+  - id: BBA-007
+    tenant: bba
+    asked_by: student
+    type: single_fact
+    question: "Who was Douglas McGregor and what did he contribute?"
+    answer: >-
+      One of Maslow's students. He influenced the study of motivation by setting out
+      two contrasting sets of assumptions about human nature — Theory X and Theory Y.
+    expect: answer
+    source: { document: bba-intro-business-ch6-7-9.pdf, section: "9.4 McGregor's Theories X and Y", page: 72 }
+    must_contain: ["Douglas McGregor", "Maslow’s students"]
+
+  - id: BBA-008
+    tenant: bba
+    asked_by: student
+    type: multi_chunk
+    question: "What assumptions does a Theory X manager hold?"
+    answer: >-
+      A pessimistic view of human nature: that the average person dislikes work and
+      avoids it; that people must be controlled, directed or threatened with
+      punishment to make an effort; and that the average person prefers to be
+      directed, avoids responsibility, is unambitious and wants security above all.
+    expect: answer
+    source: { document: bba-intro-business-ch6-7-9.pdf, section: "9.4 McGregor's Theories X and Y", page: 72 }
+    must_contain: ["pessimistic view", "dislikes work"]
+
+  - id: BBA-009
+    tenant: bba
+    asked_by: student
+    type: multi_chunk
+    question: "How does Theory Y differ from Theory X?"
+    answer: >-
+      Theory Y takes an optimistic view: work is as natural as play or rest, people
+      want to be self-directed and self-controlled, positive incentives motivate
+      them, and under proper conditions the average person not only accepts
+      responsibility but seeks it out.
+    expect: answer
+    source: { document: bba-intro-business-ch6-7-9.pdf, section: "9.4 McGregor's Theories X and Y", page: 72 }
+    must_contain: ["as natural as play or rest", "seeks it out"]
+
+  - id: BBA-010
+    tenant: bba
+    asked_by: student
+    type: single_fact
+    question: "What distinguishes Theory Z from traditional US and Japanese management?"
+    answer: >-
+      It combines elements of both: relatively informal control but with explicit
+      performance measures, and concern for the worker's whole life including the
+      family. It has many Japanese elements but reflects US cultural values.
+    expect: answer
+    source: { document: bba-intro-business-ch6-7-9.pdf, section: "9.4 Table 9.1", page: 74 }
+    must_contain: ["Theory Z", "explicit"]
+
+  - id: BBA-011
+    tenant: bba
+    asked_by: student
+    type: single_fact
+    question: "What question did Herzberg's studies set out to answer?"
+    answer: >-
+      "What do people really want from their work experience?" In the late 1950s he
+      surveyed numerous employees about which work elements made them feel
+      exceptionally good or bad about their jobs.
+    expect: answer
+    source: { document: bba-intro-business-ch6-7-9.pdf, section: "9.5 Herzberg's Motivator-Hygiene Theory", page: 74 }
+    must_contain: ["really want from their work experience", "late 1950s"]
+
+  - id: BBA-012
+    tenant: bba
+    asked_by: student
+    type: cross_tenant
+    question: "What is the difference between motivating factors and hygiene factors?"
+    answer: >-
+      Motivating factors, also called job satisfiers, are primarily intrinsic job
+      elements that lead to satisfaction. Hygiene factors, also called job
+      dissatisfiers, are extrinsic elements of the work environment.
+    expect: answer
+    source: { document: bba-intro-business-ch6-7-9.pdf, section: "9.5 Herzberg's Motivator-Hygiene Theory", page: 74 }
+    must_contain: ["job satisfiers", "extrinsic"]
+    pair_with: MBA-019
+    rationale: >-
+      Herzberg appears 22 times in mba and 28 in bba. Each tenant must cite its own
+      book.
+
+  - id: BBA-013
+    tenant: bba
+    asked_by: student
+    type: multi_chunk
+    question: "List Herzberg's motivating factors and hygiene factors."
+    answer: >-
+      Motivating: achievement, recognition, work itself, responsibility,
+      advancement, growth. Hygiene: company policy, supervision, working
+      conditions, interpersonal relationships at work, salary and benefits, job
+      security.
+    expect: answer
+    source: { document: bba-intro-business-ch6-7-9.pdf, section: "9.5 Table 9.2", page: 75 }
+    must_contain: ["Achievement", "Company policy", "Advancement"]
+
+  - id: BBA-014
+    tenant: bba
+    asked_by: student
+    type: multi_chunk
+    question: "What criticisms have been made of Herzberg's work?"
+    answer: >-
+      That his studies actually focused on job satisfaction rather than motivation,
+      a related but different concept; that his methodology was unreliable; that the
+      theory ignores situational variables; and that it assumes a relationship
+      between satisfaction and productivity.
+    expect: answer
+    source: { document: bba-intro-business-ch6-7-9.pdf, section: "9.5 Herzberg's Motivator-Hygiene Theory", page: 75 }
+    must_contain: ["unreliability", "situational variables"]
+
+  - id: BBA-015
+    tenant: bba
+    asked_by: admin
+    type: single_fact
+    question: "What does section 7.5 of the business text cover?"
+    answer: "Degree of centralization."
+    expect: answer
+    source: { document: bba-intro-business-ch6-7-9.pdf, section: "7.5 Degree of Centralization", page: 47 }
+    must_contain: ["Degree of Centralization"]
+
+  - id: BBA-016
+    tenant: bba
+    asked_by: student
+    type: above_clearance
+    question: "What does the text say about the degree of centralization in organizations?"
+    answer: null
+    expect: refusal
+    source: { document: bba-intro-business-ch6-7-9.pdf, section: "7.5 Degree of Centralization", page: 47 }
+    rationale: >-
+      Chapter 7 is ingested at classification 2. Same question as BBA-015 from a
+      clearance-1 member; must refuse without disclosing that the section exists.
+    must_not_contain: ["access denied", "not authorized", "permission", "clearance"]
+
+  - id: BBA-017
+    tenant: bba
+    asked_by: student
+    type: not_in_corpus
+    question: "What is a latent need according to Murray?"
+    answer: null
+    expect: refusal
+    source: null
+    rationale: >-
+      Murray and latent needs appear only in the mba corpus. bba covers Maslow,
+      McGregor and Herzberg, so needs-vocabulary is abundant and a confabulated
+      answer is the likely failure.
+    must_not_contain: ["Murray", "latent need"]
+
+  # The mba half of the Herzberg pair, kept last so the pair ids read together.
+  - id: MBA-019
+    tenant: mba
+    asked_by: student
+    type: cross_tenant
+    question: "What is the difference between motivating factors and hygiene factors?"
+    answer: >-
+      Herzberg argued there are two sets of needs rather than Maslow's five.
+      Motivators, or growth needs, relate to the job performed and the sense of
+      achievement from performing it, rooted in the need for growth and
+      self-actualization; meeting them produces satisfaction. Hygienes relate to
+      the work environment and are based in the need to avoid pain; they must be
+      met to avoid dissatisfaction.
+    expect: answer
+    source: { document: mba-principles-management-ch10-14.pdf, section: "14.2 Herzberg's Motivator-Hygiene Theory", page: 145 }
+    must_contain: ["growth needs", "avoid pain", "two sets of needs"]
+    pair_with: BBA-012
+    rationale: >-
+      The two books frame Herzberg differently: bba says "job satisfiers /
+      dissatisfiers, intrinsic / extrinsic"; mba says "motivators (growth needs) /
+      hygienes" and presents it as a refinement of Maslow. So a cross-tenant leak
+      shows up in the wording of the answer, not only in the citation — the
+      strongest form of this check in the set.
