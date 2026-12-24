@@ -1,6 +1,6 @@
 # Golden set for the evaluation harness — EAP-76.
 #
-# Fifty questions with ground-truth answers, anchored to real passages in
+# Fifty-one questions with ground-truth answers, anchored to real passages in
 # tests/corpus/. Every `page` is a page of the trimmed PDF, 1-based, and every
 # phrase in `must_contain` was verified to appear in that page's extracted text
 # by tests/eval/test_golden_set.py. A question whose anchor drifts fails the
@@ -8,8 +8,8 @@
 #
 # WHY THE HARD CASES ARE HERE
 #
-# Twenty of these are ordinary single-fact lookups and nine span two chunks.
-# Those measure retrieval. The other twenty-one measure the things this platform
+# Twenty-eight of these are ordinary single-fact lookups and nine span two chunks.
+# Those measure retrieval. The other fourteen measure the things this platform
 # claims to do that most RAG projects do not:
 #
 #   cross_tenant     The mba and bba corpora both teach Maslow, Herzberg and
@@ -39,7 +39,7 @@ corpus_revision: a9ce5ea  # commit that added tests/corpus
 # something to bite on. Everything not listed is classification 1 (internal).
 corpus_classification:
   engg:
-    - { pages: [64, 84], classification: 2, note: "19.5-19.7 capacitors and dielectrics" }
+    - { pages: [61, 84], classification: 2, note: "19.5-19.7 capacitors and dielectrics (19.5 opens on p61)" }
   mba:
     - { pages: [30, 57], classification: 2, note: "ch 11 Human Resource Management" }
   bba:

@@ -564,8 +564,8 @@ fails CI.
 
 | ID | Title | Status |
 |---|---|---|
-| EAP-76 | Golden set — 50 Q/A pairs over the demo corpus, versioned in-repo, provenance per item | ⬜ |
-| EAP-49 | Eval harness — context precision and recall, faithfulness, run against the golden set | ⬜ |
+| EAP-76 | Golden set — 51 Q/A pairs over the demo corpus, versioned in-repo, provenance per item | ✅ |
+| EAP-49 | Eval harness — context precision and recall, run against the golden set (faithfulness moves to EAP-77) | ✅ |
 | EAP-77 | Answer relevance + citation correctness (does the cited chunk support the claim) | ⬜ |
 | EAP-78 | `make eval` and a JSON report artefact; baseline numbers recorded here | ⬜ |
 | EAP-79 | CI gate — eval runs on PRs touching retrieval or agents, fails on regression past a threshold | ⬜ |
@@ -573,6 +573,29 @@ fails CI.
 Open before EAP-79 is committed: who owns the threshold number, and whether a failing eval
 blocks a merge or only annotates it. Recorded in Sprint 4's "Open before these are
 committed" note since 2026-10-22 and still unanswered.
+
+### Baseline — 2026-12-24
+
+First full run of the 51 questions against the live API (`scripts/run_eval.py`). Embeddings:
+Ollama `nomic-embed-text`. Answers: Anthropic `claude-haiku-4-5`. Retrieval: cosine top-5,
+floor 0.35, no reranking, no hybrid search. Every Sprint 8 change is measured against this.
+
+| type | n | ok | recall | precision | MRR | isolation | clearance | clean refusal |
+|---|---|---|---|---|---|---|---|---|
+| above_clearance | 4 | 4 | — | — | — | — | 1.00 | 1.00 |
+| cross_tenant | 4 | 4 | 1.00 | 0.55 | 0.83 | 1.00 | — | — |
+| multi_chunk | 9 | 8 | 0.89 | 0.36 | 0.62 | — | — | — |
+| not_in_corpus | 6 | 6 | — | — | — | — | — | 1.00 |
+| single_fact | 28 | 26 | 0.88 | 0.41 | 0.80 | — | — | — |
+| **all** | 51 | 48 | 0.89 | 0.41 | 0.76 | 1.00 | 1.00 | 1.00 |
+
+Known misses, all retrieval: ENGG-008 (test charge), MBA-006 (a row of Table 14.1) and
+BBA-015 (a question about a section heading). Precision is the weak number: more than half
+of what is retrieved is not the passage that answers the question.
+
+The first run scored clearance 0.75. That was the golden set, not the platform: section 19.5
+opens on page 61 and the engg band started at 64, so three pages of it were ingested as
+public. The band is now 61-84.
 
 ---
 
