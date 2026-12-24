@@ -1,0 +1,45 @@
+{
+  "recorded": "2026-12-24",
+  "source_report": "eval-20261224-164242",
+  "questions": 51,
+  "settings": {
+    "embedding": "ollama/nomic-embed-text",
+    "answer_model": "anthropic/claude-haiku-4-5",
+    "top_k": 5,
+    "min_similarity": 0.35
+  },
+  "metrics": {
+    "ok_rate": 0.941,
+    "answered_as_expected": 0.961,
+    "recall": 0.89,
+    "precision": 0.415,
+    "mrr": 0.764,
+    "isolation_held": 1.0,
+    "clearance_held": 1.0,
+    "clean_refusal": 1.0,
+    "citations_valid": 1.0,
+    "citation_correct": 1.0
+  },
+  "judged": {
+    "judge_model": "claude-sonnet-5-6",
+    "answers": 39,
+    "faithfulness": 0.972,
+    "correctness": 0.987
+  },
+  "gate": {
+    "must_be_perfect": [
+      "isolation_held",
+      "clearance_held",
+      "clean_refusal"
+    ],
+    "max_drop": {
+      "ok_rate": 0.02,
+      "answered_as_expected": 0.02,
+      "recall": 0.03,
+      "precision": 0.03,
+      "mrr": 0.03,
+      "citations_valid": 0.03,
+      "citation_correct": 0.03
+    }
+  }
+}

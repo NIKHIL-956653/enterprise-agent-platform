@@ -132,4 +132,34 @@ point the UI at a different API with `VITE_API_BASE`.
 the real vendor as well, put a key in `.env` and run `pytest --live -m live`: four real runs
 through the whole platform, a few cents on Claude Haiku 4.5. Without `--live` they are skipped.
 
+## Evaluation
+
+"Is the RAG any good?" has a number here, and a gate that holds it.
+
+- **Golden set** — 51 questions with known answers in `tests/eval/golden_set.yaml`, each tied
+  to a real page of the demo corpus. A test proves every expected phrase is on that page.
+- **Retrieval** — recall, precision and MRR, scored by phrase matching. No model is asked
+  for an opinion, so two runs give the same number.
+- **Security** — tenant isolation, clearance, and refusals that do not reveal that hidden
+  material exists. These are scored as pass/fail and must be perfect.
+- **Answers** — do the `[n]` citations point at real passages, and, with `--judge`, a second
+  model grades faithfulness and correctness.
+
+| measure | baseline (2026-12-24) |
+|---|---|
+| questions passing | 48 / 51 |
+| recall / precision / MRR | 0.89 / 0.42 / 0.76 |
+| isolation, clearance, clean refusals | 1.00 / 1.00 / 1.00 |
+| faithfulness / correctness (judged) | 0.97 / 0.99 |
+
+```bash
+python scripts/run_eval.py --compare   # every metric against tests/eval/baseline.json
+python scripts/run_eval.py --judge     # also grade faithfulness and correctness
+python scripts/run_eval.py --gate      # exit 1 if a metric fell past its margin
+```
+
+It needs the API and a worker running and the corpus ingested (`scripts/seed_demo.py`, then
+`scripts/ingest_corpus.py`), and it makes real model calls: a few cents a run. The judged
+scores are a model's opinion and are never part of the gate.
+
 ## Layout

@@ -106,7 +106,8 @@ class Record:
 
     @property
     def ok(self) -> bool:
-        """Did this case do what its type demands. Report-only for now: nothing gates on it.
+        """Did this case do what its type demands. The share of cases that are ok is one of
+        the numbers the gate holds to the baseline (eap.eval.baseline).
 
         Built from the deterministic checks alone. The judged scores are deliberately left
         out: a number that can change between two identical runs must not flip a pass.
@@ -333,8 +334,14 @@ def to_json(records: Sequence[Record]) -> dict[str, Any]:
 
 
 def to_markdown(
-    records: Sequence[Record], *, title: str = "Evaluation report", judge_model: str | None = None
+    records: Sequence[Record],
+    *,
+    title: str = "Evaluation report",
+    judge_model: str | None = None,
+    verdict_section: str = "",
 ) -> str:
+    """The report as markdown. `verdict_section` is the comparison against the baseline
+    (eap.eval.baseline.render_markdown), placed first because it is what a reader wants first."""
     s = summarise(records)
 
     def fmt(v: float | None) -> str:
@@ -349,11 +356,14 @@ def to_markdown(
     lines = [
         f"# {title}",
         "",
-        "Report-only: no thresholds yet (EAP-79). Baseline for the numbers in BACKLOG.md.",
+        "The golden set (`tests/eval/golden_set.yaml`) run against the live API. `--gate` holds "
+        "these numbers to `tests/eval/baseline.json`.",
         "",
         judged,
         "",
     ]
+    if verdict_section:
+        lines += [verdict_section.rstrip("\n"), ""]
     lines += [
         "## By type",
         "",
