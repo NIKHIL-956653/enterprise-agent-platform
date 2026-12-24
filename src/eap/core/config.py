@@ -91,6 +91,10 @@ class Settings(BaseSettings):
     llm_provider: Literal["gemini", "anthropic"] = "gemini"
     anthropic_api_key: str = ""
     anthropic_model: str = "claude-haiku-4-5"
+    # EAP-77: the model that grades answers in `run_eval.py --judge`. Deliberately a stronger
+    # model than anthropic_model - a model grading its own answers shares its blind spots.
+    # Only the eval script reads this; no request path does.
+    eval_judge_model: str = "claude-sonnet-5-6"
     # EAP-47: where per-tenant secrets live. "env" reads TENANT_<SLUG>_<NAME> from the
     # process environment and the .env file. Vault would be a new branch, not a rewrite.
     secret_backend: Literal["env"] = "env"

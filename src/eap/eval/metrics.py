@@ -23,6 +23,15 @@ itself across runs, and is most confident exactly where the retrieval is most
 plausibly wrong. Phrases verified to exist at a known page cannot drift. The
 trade is coverage - phrase matching cannot tell whether an answer is well
 written - and EAP-77 adds the judged metrics on top for that.
+
+CITATIONS (EAP-77)
+
+Retrieval metrics score what was put in front of the model. They say nothing about
+what the model did with it. The citation checks at the bottom of this file read
+the [n] markers in the answer itself: do they point at passages that exist, and
+is the passage that holds the answer among the ones the answer cites. Still pure,
+still deterministic. The judged half of EAP-77 - is each claim supported, is the
+answer right - needs a model and lives in eap.eval.judge.
 """
 
 from __future__ import annotations
@@ -44,6 +53,9 @@ __all__ = [
     "clearance_held",
     "refusal_is_clean",
     "score_retrieval",
+    "CitationScore",
+    "cited_passages",
+    "score_citations",
 ]
 
 
@@ -74,6 +86,9 @@ class Retrieved:
     # script posted. Titles come from PDF metadata and are not something the golden
     # set can anchor on; file names are.
     external_id: str = ""
+    # The [n] the answer uses for this chunk. 0 means "not given": the chunk's position
+    # in the list, counted from 1, is used instead, which is how the answer agent numbers.
+    passage: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -194,4 +209,62 @@ def score_retrieval(retrieved: Sequence[Retrieved], phrases: Sequence[str]) -> R
         reciprocal_rank=reciprocal_rank(retrieved, phrases),
         retrieved=len(retrieved),
         relevant=sum(1 for c in retrieved if contains_any(c.content, phrases)),
+    )
+
+
+# ------------------------------------------------------------------- citations ----
+
+# [1], [12], and the [1, 3] some models write for two sources at once. Three digits at
+# most, so a year in brackets like [2019] is prose and not a citation.
+_MARKER = re.compile(r"\[(\d{1,3}(?:\s*,\s*\d{1,3})*)\]")
+
+
+def cited_passages(answer: str) -> tuple[int, ...]:
+    """The passage numbers an answer cites, each once, in order of first appearance."""
+    seen: dict[int, None] = {}
+    for group in _MARKER.findall(answer):
+        for n in group.split(","):
+            seen.setdefault(int(n), None)
+    return tuple(seen)
+
+
+@dataclass(frozen=True, slots=True)
+class CitationScore:
+    """What the [n] markers in one answer point at."""
+
+    cited: tuple[int, ...]  # every passage number the answer uses
+    dangling: tuple[int, ...]  # the ones that match no retrieved passage
+    supporting: int  # cited passages that carry a golden phrase
+
+    @property
+    def valid(self) -> bool:
+        """At least one citation, and every citation points at a passage that exists.
+
+        An answer with no marker cannot be checked by its reader, and a marker for a
+        passage that was never retrieved is a source the model made up. Both break the
+        one promise a cited answer makes.
+        """
+        return bool(self.cited) and not self.dangling
+
+    @property
+    def correct(self) -> bool:
+        """The answer cites at least one passage that actually holds the expected text."""
+        return self.supporting > 0
+
+
+def score_citations(answer: str, retrieved: Sequence[Retrieved], phrases: Sequence[str]) -> CitationScore:
+    """Resolve an answer's [n] markers against the passages it was given.
+
+    Retrieval can be perfect and the answer still cite the wrong passage - the model
+    read passage 2 and wrote [4]. Recall cannot see that; this can. `correct` is only
+    meaningful when the right passage was retrieved at all, so the runner reports it
+    for those questions and leaves it empty for the rest: a retrieval miss should be
+    counted once, as a retrieval miss.
+    """
+    by_number = {(c.passage or i): c for i, c in enumerate(retrieved, start=1)}
+    cited = cited_passages(answer)
+    return CitationScore(
+        cited=cited,
+        dangling=tuple(n for n in cited if n not in by_number),
+        supporting=sum(1 for n in cited if n in by_number and contains_any(by_number[n].content, phrases)),
     )

@@ -175,6 +175,23 @@ async def test_model_saying_not_covered_becomes_a_refusal(client, monkeypatch) -
     assert len(llm.prompts) == 1  # on-topic chunks were retrieved, so the model WAS asked
 
 
+async def test_not_covered_followed_by_commentary_is_still_a_refusal(client, monkeypatch) -> None:
+    """Found by the first full eval run (MBA-006): told to reply with the sentinel "and
+    nothing else", the model added a paragraph. An exact match let that through as an
+    answer that opened with the literal text NOT_COVERED and cited nothing."""
+    llm = ScriptedLLM(f"{NOT_COVERED}\n\nThe passages discuss berth sizes but not the price.")
+    monkeypatch.setattr(runner, "_default_llm", lambda _slug: llm)
+    token = await _token(client, await _seed_tenant_with_answer())
+    await _ingest(client, token, "Parking", PARKING)
+
+    body = await _ask(client, token, "How much does marina parking cost?")
+
+    assert body["status"] == "succeeded", body
+    assert body["output"]["answered"] is False
+    assert body["output"]["answer"] == REFUSAL
+    assert body["output"]["citations"] == []
+
+
 async def test_hits_but_no_model_fails_loudly(client, monkeypatch) -> None:
     monkeypatch.setattr(runner, "_default_llm", lambda _slug: None)
     token = await _token(client, await _seed_tenant_with_answer())
