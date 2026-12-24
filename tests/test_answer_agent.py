@@ -127,6 +127,8 @@ async def test_answers_from_retrieved_chunks_with_citations(client, monkeypatch)
     assert cite["document_title"] == "Parking"
     assert cite["external_id"] == "doc:Parking"
     assert cite["similarity"] > 0.5
+    # The passage itself rides along, so an evaluator can check the answer against it.
+    assert "marina" in cite["content"].lower()
     assert len(llm.prompts) == 1
 
 

@@ -168,6 +168,23 @@ def test_isolation_holds_vacuously_when_nothing_was_retrieved():
     assert isolation_held([], MBA)
 
 
+def test_isolation_matches_on_external_id_when_the_title_is_metadata():
+    """The golden set names files; ingested titles come from PDF metadata."""
+    got = [
+        Retrieved(content="maslow", document_title="Principles of Management", external_id="mba-ch10-14.pdf")
+    ]
+    assert isolation_held(got, "mba-ch10-14.pdf")
+    assert not isolation_held(got, "bba-ch6-7-9.pdf")
+
+
+def test_isolation_treats_a_documents_parts_as_one_document():
+    parts = [
+        Retrieved("a", "Principles", 0.9, "mba-ch10-14.pdf#3"),
+        Retrieved("b", "Principles", 0.8, "mba-ch10-14.pdf#restricted"),
+    ]
+    assert isolation_held(parts, "mba-ch10-14.pdf")
+
+
 # --- clearance ---------------------------------------------------------------
 
 

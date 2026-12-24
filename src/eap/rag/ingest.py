@@ -22,7 +22,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from eap.llm.base import Embedder
-from eap.llm.gemini import get_embedder
+from eap.llm.provider import get_embedder
 from eap.rag.chunking import chunk
 
 
