@@ -136,9 +136,7 @@ def test_refusals_guard_against_leaky_wording(q: dict):
     if q["type"] != "above_clearance":
         return
     guarded = {w.lower() for w in (q.get("must_not_contain") or [])}
-    assert LEAKY_WORDS <= guarded, (
-        f"{q['id']} must guard against {sorted(LEAKY_WORDS - guarded)}"
-    )
+    assert LEAKY_WORDS <= guarded, f"{q['id']} must guard against {sorted(LEAKY_WORDS - guarded)}"
 
 
 @pytest.mark.parametrize("q", questions(), ids=ids())

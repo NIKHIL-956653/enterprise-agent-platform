@@ -22,7 +22,7 @@ from functools import lru_cache
 from hashlib import sha256
 
 from eap.core.config import get_settings
-from eap.llm.base import LLM, LLMError
+from eap.llm.base import LLM, Embedder, LLMError
 from eap.llm.secrets import get_secret_resolver
 
 # Each provider's key name - the same name in per-tenant secrets and in settings.
@@ -88,3 +88,16 @@ def _tenant_anthropic(api_key: str) -> LLM:
         timeout_seconds=s.llm_timeout_seconds,
         breaker_scope=_scope(api_key),
     )
+
+
+def get_embedder() -> Embedder:
+    """The process-wide embedder. Not per tenant: every tenant's vectors share one column and
+    must come from one model, or cosine distance between them is meaningless."""
+    s = get_settings()
+    if s.embedding_provider == "ollama":
+        from eap.llm.ollama import get_ollama_embedder
+
+        return get_ollama_embedder()
+    from eap.llm.gemini import get_embedder as _gemini_embedder
+
+    return _gemini_embedder()

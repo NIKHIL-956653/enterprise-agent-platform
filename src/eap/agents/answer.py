@@ -93,7 +93,13 @@ class AnswerInput(BaseModel):
 
 
 class Citation(BaseModel):
-    """Enough to show a reader where a sentence came from, without re-sending the chunk."""
+    """Where a sentence came from, with the passage it came from.
+
+    `content` is the chunk text itself. It is here for the evaluation harness (EAP-49),
+    which scores whether the passage that supports the answer was actually retrieved,
+    not merely a passage from the right document. A UI that only wants the pointer can
+    ignore it; the cost is the chunk text once more per citation.
+    """
 
     passage: int  # the [n] the answer uses
     chunk_id: UUID
@@ -102,6 +108,7 @@ class Citation(BaseModel):
     external_id: str
     ordinal: int
     similarity: float
+    content: str
 
 
 class AnswerOutput(BaseModel):
@@ -159,6 +166,7 @@ class AnswerAgent(BaseAgent):
                     external_id=c.external_id,
                     ordinal=c.ordinal,
                     similarity=c.similarity,
+                    content=c.content,
                 )
                 for i, c in enumerate(chunks, start=1)
             ],

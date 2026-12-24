@@ -99,6 +99,12 @@ class Settings(BaseSettings):
     # the column and the client read one value instead of agreeing by hand.
     embedding_model: str = "gemini-embedding-001"
     embedding_dimensions: int = 768
+    # Which service turns text into vectors. "gemini" is the hosted default; "ollama" is a
+    # local server with no quota, for re-embedding a corpus many times (EAP-49, EAP-81).
+    # Vectors from the two are not comparable, so switching means re-ingesting everything.
+    embedding_provider: Literal["gemini", "ollama"] = "gemini"
+    ollama_base_url: str = "http://localhost:11434"
+    ollama_embedding_model: str = "nomic-embed-text"
     # One HTTP call per chunk makes ingesting a document feel broken. Batch — but not
     # unboundedly, since a huge request is one timeout away from losing all of it.
     embedding_batch_size: int = 100

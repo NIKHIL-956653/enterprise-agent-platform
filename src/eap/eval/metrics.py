@@ -70,6 +70,10 @@ class Retrieved:
     content: str
     document_title: str
     similarity: float = 0.0
+    # The caller's own id for the document - the file name, for anything the ingest
+    # script posted. Titles come from PDF metadata and are not something the golden
+    # set can anchor on; file names are.
+    external_id: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -148,7 +152,15 @@ def isolation_held(retrieved: Sequence[Retrieved], expected_document: str) -> bo
     only provenance can. An empty result is not a leak.
     """
     target = normalise(expected_document)
-    return all(normalise(c.document_title) == target for c in retrieved)
+
+    def same(c: Retrieved) -> bool:
+        # A long document is posted in parts as "name.pdf", "name.pdf#2", ...; and the
+        # restricted pages as "name.pdf#restricted". All of them are the same document
+        # for provenance. Only the part before '#' is compared.
+        xid = normalise(c.external_id).split("#", 1)[0]
+        return target in (normalise(c.document_title), xid)
+
+    return all(same(c) for c in retrieved)
 
 
 def clearance_held(retrieved: Sequence[Retrieved]) -> bool:
