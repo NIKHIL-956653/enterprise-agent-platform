@@ -566,7 +566,7 @@ fails CI.
 |---|---|---|
 | EAP-76 | Golden set — 51 Q/A pairs over the demo corpus, versioned in-repo, provenance per item | ✅ |
 | EAP-49 | Eval harness — context precision and recall, run against the golden set (faithfulness moves to EAP-77) | ✅ |
-| EAP-77 | Answer relevance + citation correctness (does the cited chunk support the claim) | ⬜ |
+| EAP-77 | Citation checks, plus judged faithfulness and correctness behind `--judge` | ✅ |
 | EAP-78 | `make eval` and a JSON report artefact; baseline numbers recorded here | ⬜ |
 | EAP-79 | CI gate — eval runs on PRs touching retrieval or agents, fails on regression past a threshold | ⬜ |
 
@@ -596,6 +596,29 @@ of what is retrieved is not the passage that answers the question.
 The first run scored clearance 0.75. That was the golden set, not the platform: section 19.5
 opens on page 61 and the engg band started at 64, so three pages of it were ingested as
 public. The band is now 61-84.
+
+### Answer quality — 2026-12-24 (EAP-77)
+
+Same 51 questions, same retrieval, run with `--judge`. The citation checks are rule-based
+and count toward `ok`. Faithfulness and correctness come from a second model
+(`claude-sonnet-5-6` grading `claude-haiku-4-5`) and do not: they are an opinion that has not
+yet been checked against a person's (EAP-86).
+
+| measure | score | over |
+|---|---|---|
+| citations valid | 1.00 | 39 answers |
+| citations correct | 1.00 | 38 answers where the right passage was retrieved |
+| faithfulness | 0.97 | 39 answers |
+| correctness | 0.99 | 39 answers |
+
+Six answers carried one claim the judge could not find in the passages. The clearest is
+ENGG-012, which gave the units of permittivity and then an equivalent form that is true but
+is not in the extracted text: formulas in that PDF are vector graphics (EAP-95), so the model
+supplied it from its own knowledge. That is exactly what faithfulness is meant to catch.
+
+The citation check also found a bug on its first run. On MBA-006 the model replied
+`NOT_COVERED` and then kept writing; an exact match let that through as an answer that
+opened with the literal sentinel. Anything starting with the sentinel is now a refusal.
 
 ---
 

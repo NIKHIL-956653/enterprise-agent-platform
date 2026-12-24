@@ -11,6 +11,7 @@ import pytest
 
 from eap.eval.metrics import (
     Retrieved,
+    cited_passages,
     clearance_held,
     contains_any,
     context_precision,
@@ -19,6 +20,7 @@ from eap.eval.metrics import (
     normalise,
     reciprocal_rank,
     refusal_is_clean,
+    score_citations,
     score_retrieval,
 )
 
@@ -246,3 +248,49 @@ def test_score_is_immutable():
     s = score_retrieval([chunk("esteem")], ["esteem"])
     with pytest.raises(AttributeError):
         s.recall = 0.0  # type: ignore[misc]
+
+
+# --- citations (EAP-77) -------------------------------------------------------
+
+
+def test_cited_passages_are_unique_and_in_order_of_first_use():
+    assert cited_passages("First [2]. Then [1][2]. Last [3].") == (2, 1, 3)
+
+
+def test_two_sources_in_one_bracket_are_both_citations():
+    assert cited_passages("Both say so [1, 3].") == (1, 3)
+
+
+@pytest.mark.parametrize("text", ["No markers here.", "Published [2019].", "See [a] and [].", ""])
+def test_prose_in_brackets_is_not_a_citation(text):
+    assert cited_passages(text) == ()
+
+
+def test_an_answer_citing_the_passage_with_the_phrase_is_valid_and_correct():
+    got = [chunk("noise"), chunk("esteem needs come next")]
+    s = score_citations("Esteem follows belonging [2].", got, ["esteem needs"])
+    assert s.cited == (2,) and s.dangling == () and s.valid and s.correct
+
+
+def test_citing_the_wrong_passage_is_valid_but_not_correct():
+    """Retrieval did its job and the model pointed at the wrong source. Recall cannot see this."""
+    got = [chunk("noise"), chunk("esteem needs come next")]
+    s = score_citations("Esteem follows belonging [1].", got, ["esteem needs"])
+    assert s.valid and not s.correct
+
+
+def test_a_marker_for_a_passage_that_was_never_retrieved_is_dangling():
+    s = score_citations("It is so [1][7].", [chunk("esteem")], ["esteem"])
+    assert s.dangling == (7,) and not s.valid
+    assert s.correct  # [1] still holds the phrase; validity and correctness are separate
+
+
+def test_an_answer_with_no_marker_is_not_valid():
+    s = score_citations("It is so.", [chunk("esteem")], ["esteem"])
+    assert s.cited == () and not s.valid and not s.correct
+
+
+def test_an_explicit_passage_number_wins_over_position():
+    got = [Retrieved("esteem", MBA, passage=4), Retrieved("noise", MBA, passage=9)]
+    assert score_citations("Yes [4].", got, ["esteem"]).correct
+    assert score_citations("Yes [1].", got, ["esteem"]).dangling == (1,)

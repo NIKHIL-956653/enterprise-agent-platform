@@ -150,8 +150,13 @@ class AnswerAgent(BaseAgent):
             max_output_tokens=1024,
         )
 
-        if completion.strip().rstrip(".") == NOT_COVERED:
-            # Soft refusal: the chunks were on topic but did not hold the answer.
+        if completion.lstrip().startswith(NOT_COVERED):
+            # Soft refusal: the chunks were on topic but did not hold the answer. The model
+            # is told to reply with the sentinel "and nothing else", and it does not always
+            # stop there: the first full eval run (MBA-006) got the sentinel followed by a
+            # paragraph explaining what the passages did cover, which an exact match let
+            # through as an answer that opened with the literal text NOT_COVERED. Whatever
+            # follows the sentinel is commentary on a refusal, so it is dropped.
             return AnswerOutput(answer=REFUSAL, answered=False, citations=[])
 
         return AnswerOutput(

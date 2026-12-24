@@ -4,10 +4,16 @@ Run the golden set against a live eap API and write the report.
     python scripts/run_eval.py                       # all 51, reports/eval-<timestamp>.{md,json}
     python scripts/run_eval.py --tenant mba --limit 5
     python scripts/run_eval.py --only MBA-008 --only BBA-004
+    python scripts/run_eval.py --judge               # also grade faithfulness and correctness
 
-Before this: the API up, scripts/seed_demo.py run, scripts/ingest_corpus.py run. Each
-question is one real `answer` run - one Gemini embedding and, when retrieval clears the
+Before this: the API and a worker up, scripts/seed_demo.py run, scripts/ingest_corpus.py run.
+Each question is one real `answer` run - one embedding and, when retrieval clears the
 floor, one model call - so the full set costs a few cents and a few minutes.
+
+--judge (EAP-77) adds one more model call per answered question, to a second and stronger
+model (EVAL_JUDGE_MODEL, or --judge-model), which reads the passages, the answer and the
+golden set's reference answer. Roughly forty extra calls: still cents, but real ones, and
+the scores are a model's opinion that can differ between runs. It needs ANTHROPIC_API_KEY.
 
 Report-only (EAP-49). Exit code is 0 whether the numbers are good or bad; the threshold
 and the CI gate are EAP-79, and the first numbers this writes are what that threshold is
@@ -31,6 +37,7 @@ import httpx
 sys.path.insert(0, str(Path(__file__).parent))
 from ingest_pdfs import Session, resolve_password  # noqa: E402
 
+from eap.eval.judge import LLMJudge, Verdict  # noqa: E402
 from eap.eval.metrics import Retrieved  # noqa: E402
 from eap.eval.runner import Case, Observed, load_cases, run, to_json, to_markdown  # noqa: E402
 
@@ -79,6 +86,7 @@ class ApiAsker:
                 document_title=c["document_title"],
                 similarity=c["similarity"],
                 external_id=c.get("external_id", ""),
+                passage=int(c.get("passage", 0)),
             )
             for c in out.get("citations", [])
         )
@@ -98,6 +106,44 @@ class ApiAsker:
         return obs
 
 
+class PrintingJudge:
+    """The real judge, with one line per verdict so a long run shows it is still moving."""
+
+    def __init__(self, inner: LLMJudge, *, verbose: bool) -> None:
+        self._inner, self._verbose = inner, verbose
+        self.errors = 0
+
+    async def judge(self, *, question: str, reference: str, answer: str, passages) -> Verdict:
+        v = await self._inner.judge(question=question, reference=reference, answer=answer, passages=passages)
+        if v.error:
+            self.errors += 1
+        if self._verbose:
+            if v.error:
+                print(f"          judge      {v.error}")
+            else:
+                print(f"          judge      claims={v.supported}/{v.claims} correctness={v.correctness}")
+        return v
+
+
+def build_judge(model: str | None) -> tuple[LLMJudge, str]:
+    """A judge on its own Anthropic client: its own model, and its own circuit breaker, so a
+    bad judge model name cannot trip the breaker the answer runs depend on."""
+    from eap.core.config import get_settings
+    from eap.llm.anthropic import AnthropicLLM
+
+    s = get_settings()
+    if not s.anthropic_api_key:
+        raise SystemExit("--judge needs ANTHROPIC_API_KEY in .env")
+    name = model or s.eval_judge_model
+    llm = AnthropicLLM(
+        api_key=s.anthropic_api_key,
+        model=name,
+        timeout_seconds=s.llm_timeout_seconds,
+        breaker_scope="eval-judge",
+    )
+    return LLMJudge(llm), name
+
+
 async def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--base-url", default="http://localhost:8000")
@@ -109,6 +155,8 @@ async def main(argv: list[str] | None = None) -> int:
         "--out", type=Path, help="report path without extension; default reports/eval-<timestamp>"
     )
     ap.add_argument("-q", "--quiet", action="store_true")
+    ap.add_argument("--judge", action="store_true", help="grade faithfulness and correctness (costs)")
+    ap.add_argument("--judge-model", help="default: EVAL_JUDGE_MODEL from settings")
     a = ap.parse_args(argv)
 
     password = resolve_password(a.password)
@@ -126,16 +174,29 @@ async def main(argv: list[str] | None = None) -> int:
     if not cases:
         raise SystemExit("no cases selected")
 
+    judge: PrintingJudge | None = None
+    judge_model: str | None = None
+    if a.judge or a.judge_model:
+        inner, judge_model = build_judge(a.judge_model)
+        judge = PrintingJudge(inner, verbose=not a.quiet)
+
     async with httpx.AsyncClient(base_url=a.base_url, timeout=180) as client:
-        records = await run(cases, ApiAsker(client, password, verbose=not a.quiet))
+        records = await run(cases, ApiAsker(client, password, verbose=not a.quiet), judge)
 
     stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
     out = a.out or (REPORTS / f"eval-{stamp}")
     out.parent.mkdir(parents=True, exist_ok=True)
     report = to_json(records)
-    report["meta"] = {"run_at": stamp, "base_url": a.base_url, "cases": len(records)}
+    report["meta"] = {
+        "run_at": stamp,
+        "base_url": a.base_url,
+        "cases": len(records),
+        "judge_model": judge_model,
+    }
     out.with_suffix(".json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-    out.with_suffix(".md").write_text(to_markdown(records, title=f"Evaluation {stamp}"), encoding="utf-8")
+    out.with_suffix(".md").write_text(
+        to_markdown(records, title=f"Evaluation {stamp}", judge_model=judge_model), encoding="utf-8"
+    )
 
     s = report["summary"]["overall"]
     print(f"\n{s['ok']}/{s['n']} ok  recall={s['recall']}  precision={s['precision']}  mrr={s['mrr']}")
@@ -144,6 +205,16 @@ async def main(argv: list[str] | None = None) -> int:
             f"  {t:<16} {b['ok']:>2}/{b['n']:<2}  recall={b['recall']}  isolation={b['isolation_held']}  "
             f"clearance={b['clearance_held']}  clean_refusal={b['clean_refusal']}"
         )
+    print(f"  citations valid={s['citations_valid']}  citations correct={s['citation_correct']}")
+    if judge is not None:
+        print(
+            f"  judge {judge_model}: {s['judged']} graded  "
+            f"faithfulness={s['faithfulness']}  correctness={s['correctness']}"
+        )
+        if judge.errors:
+            print(f"  judge gave no verdict on {judge.errors} answer(s) - see the notes in the report")
+            if not s["judged"]:
+                print("  no answer was graded at all: check EVAL_JUDGE_MODEL and ANTHROPIC_API_KEY")
     print(f"\nreport: {out.with_suffix('.md').relative_to(ROOT)}")
     return 0
 
