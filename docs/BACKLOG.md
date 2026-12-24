@@ -567,12 +567,34 @@ fails CI.
 | EAP-76 | Golden set — 51 Q/A pairs over the demo corpus, versioned in-repo, provenance per item | ✅ |
 | EAP-49 | Eval harness — context precision and recall, run against the golden set (faithfulness moves to EAP-77) | ✅ |
 | EAP-77 | Citation checks, plus judged faithfulness and correctness behind `--judge` | ✅ |
-| EAP-78 | `make eval` and a JSON report artefact; baseline numbers recorded here | ⬜ |
-| EAP-79 | CI gate — eval runs on PRs touching retrieval or agents, fails on regression past a threshold | ⬜ |
+| EAP-78 | `make eval`, a JSON report artefact, and the baseline committed as `tests/eval/baseline.json` | ✅ |
+| EAP-79 | Regression gate — `run_eval.py --gate` exits 1 when a metric falls past its margin | ✅ |
+| EAP-96 | Run the gate in CI on PRs touching retrieval, agents or prompts | ⬜ |
+| EAP-97 | Score retrieval separately from generation, so retrieval metrics stop moving with the model | ⬜ |
 
-Open before EAP-79 is committed: who owns the threshold number, and whether a failing eval
-blocks a merge or only annotates it. Recorded in Sprint 4's "Open before these are
-committed" note since 2026-10-22 and still unanswered.
+The two questions left open before EAP-79, answered:
+
+- **Who owns the threshold number?** The baseline file does. The margins sit in
+  `tests/eval/baseline.json` beside the numbers they apply to, so changing one is a line in
+  a pull request. Isolation, clearance and clean refusals have no margin: they must be 1.00.
+  Quality numbers may fall by about one question's worth (0.02-0.03), because the model
+  declining a question it answered yesterday moves recall with no change to the code.
+- **Does a failing eval block a merge?** Not by itself yet. The gate is a command, run by
+  hand before merging anything that touches retrieval, the agents or the prompts. Running
+  it in CI (EAP-96) needs two things the pipeline does not have: an embedding model, and a
+  provider key stored as a repository secret, spent on every such pull request. That is a
+  cost decision, so it is its own ticket rather than a side effect of this one.
+
+**Known weakness of the gate (EAP-97).** The first gated run, minutes after the baseline and
+with no change to code or corpus, passed with almost nothing to spare: `ok_rate` -0.019
+against a margin of 0.02, MRR -0.024 against 0.03. Two questions moved. On ENGG-006 the model
+declined a question it had answered an hour earlier; on ENGG-009 it cited a different
+passage. Retrieval was identical both times. The cause is that retrieval is measured through
+the answer endpoint, which returns no passages when the model refuses, so recall and MRR
+inherit the model's variance. The margins hide one such flip and would fail on two. Widening
+them would only hide more. The fix is to score what was retrieved whether or not the model
+answered, which makes the retrieval numbers exactly repeatable and lets their margin go to
+zero.
 
 ### Baseline — 2026-12-24
 

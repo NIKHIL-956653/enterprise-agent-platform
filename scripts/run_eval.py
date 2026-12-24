@@ -5,6 +5,9 @@ Run the golden set against a live eap API and write the report.
     python scripts/run_eval.py --tenant mba --limit 5
     python scripts/run_eval.py --only MBA-008 --only BBA-004
     python scripts/run_eval.py --judge               # also grade faithfulness and correctness
+    python scripts/run_eval.py --compare             # show every metric against the baseline
+    python scripts/run_eval.py --gate                # the same, and exit 1 if one regressed
+    python scripts/run_eval.py --judge --update-baseline   # accept this run as the new baseline
 
 Before this: the API and a worker up, scripts/seed_demo.py run, scripts/ingest_corpus.py run.
 Each question is one real `answer` run - one embedding and, when retrieval clears the
@@ -15,9 +18,10 @@ model (EVAL_JUDGE_MODEL, or --judge-model), which reads the passages, the answer
 golden set's reference answer. Roughly forty extra calls: still cents, but real ones, and
 the scores are a model's opinion that can differ between runs. It needs ANTHROPIC_API_KEY.
 
-Report-only (EAP-49). Exit code is 0 whether the numbers are good or bad; the threshold
-and the CI gate are EAP-79, and the first numbers this writes are what that threshold is
-set from. The runner never decides what "good" is on its own.
+Without --gate the exit code is 0 whether the numbers are good or bad. With it (EAP-79)
+the run is compared with tests/eval/baseline.json and exits 1 if a metric fell further than
+that file allows - see eap.eval.baseline for the rules. The runner still never decides what
+"good" is on its own: the baseline is a committed file that only --update-baseline writes.
 
 Who asks matters. Every case names `asked_by` (student = clearance 1, admin = 3) and the
 run logs in as that user on that tenant, so RLS does the filtering a real client gets.
@@ -37,6 +41,15 @@ import httpx
 sys.path.insert(0, str(Path(__file__).parent))
 from ingest_pdfs import Session, resolve_password  # noqa: E402
 
+from eap.eval.baseline import (  # noqa: E402
+    BaselineMismatch,
+    compare,
+    load_baseline,
+    make_baseline,
+    passed,
+    render_markdown,
+    render_text,
+)
 from eap.eval.judge import LLMJudge, Verdict  # noqa: E402
 from eap.eval.metrics import Retrieved  # noqa: E402
 from eap.eval.runner import Case, Observed, load_cases, run, to_json, to_markdown  # noqa: E402
@@ -44,6 +57,7 @@ from eap.eval.runner import Case, Observed, load_cases, run, to_json, to_markdow
 ROOT = Path(__file__).resolve().parent.parent
 GOLDEN = ROOT / "tests" / "eval" / "golden_set.yaml"
 REPORTS = ROOT / "reports"
+BASELINE = ROOT / "tests" / "eval" / "baseline.json"
 
 
 class ApiAsker:
@@ -144,6 +158,32 @@ def build_judge(model: str | None) -> tuple[LLMJudge, str]:
     return LLMJudge(llm), name
 
 
+def _shown(path: Path) -> Path:
+    """A path as short as it can honestly be printed: relative to the repo when it is inside
+    it, as given when --out or --baseline points somewhere else."""
+    try:
+        return path.resolve().relative_to(ROOT)
+    except ValueError:
+        return path
+
+
+def run_settings() -> dict[str, object]:
+    """What produced the numbers, for the baseline file. Read from the same settings the API
+    uses, so it is only as true as "the API was started from this .env" is."""
+    from eap.core.config import get_settings
+    from eap.rag.retrieval import DEFAULT_MIN_SIMILARITY, DEFAULT_TOP_K
+
+    s = get_settings()
+    embedding = s.ollama_embedding_model if s.embedding_provider == "ollama" else s.embedding_model
+    answer = s.anthropic_model if s.llm_provider == "anthropic" else s.gemini_model
+    return {
+        "embedding": f"{s.embedding_provider}/{embedding}",
+        "answer_model": f"{s.llm_provider}/{answer}",
+        "top_k": DEFAULT_TOP_K,
+        "min_similarity": DEFAULT_MIN_SIMILARITY,
+    }
+
+
 async def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--base-url", default="http://localhost:8000")
@@ -157,6 +197,10 @@ async def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-q", "--quiet", action="store_true")
     ap.add_argument("--judge", action="store_true", help="grade faithfulness and correctness (costs)")
     ap.add_argument("--judge-model", help="default: EVAL_JUDGE_MODEL from settings")
+    ap.add_argument("--compare", action="store_true", help="show the run against the baseline")
+    ap.add_argument("--gate", action="store_true", help="compare, and exit 1 on a regression")
+    ap.add_argument("--update-baseline", action="store_true", help="record this run as the baseline")
+    ap.add_argument("--baseline", type=Path, default=BASELINE, help="default: tests/eval/baseline.json")
     a = ap.parse_args(argv)
 
     password = resolve_password(a.password)
@@ -173,6 +217,15 @@ async def main(argv: list[str] | None = None) -> int:
         cases = cases[: a.limit]
     if not cases:
         raise SystemExit("no cases selected")
+    partial = bool(a.tenant or a.only or a.limit)
+    if partial and (a.gate or a.update_baseline):
+        raise SystemExit(
+            "--gate and --update-baseline need the whole golden set: drop --tenant/--only/--limit"
+        )
+    if a.gate and a.update_baseline:
+        raise SystemExit("--gate checks against the baseline and --update-baseline replaces it: pick one")
+    if a.gate and not a.baseline.exists():
+        raise SystemExit(f"--gate needs a baseline and {a.baseline} does not exist")
 
     judge: PrintingJudge | None = None
     judge_model: str | None = None
@@ -187,6 +240,28 @@ async def main(argv: list[str] | None = None) -> int:
     out = a.out or (REPORTS / f"eval-{stamp}")
     out.parent.mkdir(parents=True, exist_ok=True)
     report = to_json(records)
+
+    deltas, recorded, verdict_md = None, "", ""
+    if (a.compare or a.gate) and a.baseline.exists():
+        base = load_baseline(a.baseline)
+        recorded = str(base.get("recorded", ""))
+        try:
+            deltas = compare(base, report["summary"])
+        except BaselineMismatch as exc:
+            # Only reachable with --compare on a partial run; --gate was refused above.
+            print(f"\nnot compared: {exc}")
+        else:
+            verdict_md = render_markdown(deltas, recorded=recorded)
+            report["baseline"] = {
+                "recorded": recorded,
+                "passed": passed(deltas),
+                "metrics": [
+                    {"metric": d.metric, "baseline": d.baseline, "now": d.current, "rule": d.rule, "ok": d.ok}
+                    for d in deltas
+                ],
+            }
+    elif a.compare:
+        print(f"\nnot compared: {a.baseline} does not exist yet (--update-baseline writes it)")
     report["meta"] = {
         "run_at": stamp,
         "base_url": a.base_url,
@@ -195,7 +270,10 @@ async def main(argv: list[str] | None = None) -> int:
     }
     out.with_suffix(".json").write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     out.with_suffix(".md").write_text(
-        to_markdown(records, title=f"Evaluation {stamp}", judge_model=judge_model), encoding="utf-8"
+        to_markdown(
+            records, title=f"Evaluation {stamp}", judge_model=judge_model, verdict_section=verdict_md
+        ),
+        encoding="utf-8",
     )
 
     s = report["summary"]["overall"]
@@ -215,7 +293,28 @@ async def main(argv: list[str] | None = None) -> int:
             print(f"  judge gave no verdict on {judge.errors} answer(s) - see the notes in the report")
             if not s["judged"]:
                 print("  no answer was graded at all: check EVAL_JUDGE_MODEL and ANTHROPIC_API_KEY")
-    print(f"\nreport: {out.with_suffix('.md').relative_to(ROOT)}")
+    print(f"\nreport: {_shown(out.with_suffix('.md'))}")
+
+    if deltas is not None:
+        print("\n" + render_text(deltas, recorded=recorded))
+
+    if a.update_baseline:
+        # The rules already in the file are kept: accepting new numbers must not quietly
+        # reset a margin somebody tightened on purpose.
+        gate = load_baseline(a.baseline).get("gate") if a.baseline.exists() else None
+        doc = make_baseline(
+            report["summary"],
+            recorded=datetime.now(UTC).strftime("%Y-%m-%d"),
+            source=out.name,
+            settings=run_settings(),
+            judge_model=judge_model,
+            gate=gate,
+        )
+        a.baseline.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        print(f"\nbaseline written: {_shown(a.baseline)} - review the diff and commit it")
+
+    if a.gate and deltas is not None and not passed(deltas):
+        return 1
     return 0
 
 
